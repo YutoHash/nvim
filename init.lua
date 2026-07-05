@@ -5,6 +5,7 @@
 
 require("config.options")
 require("config.keymaps")
+require("plugins")
 
 -- Which-Key : affiche les raccourcis après une touche de leader ------------
 local ok_wk, wk = pcall(require, "which-key")
