@@ -17,7 +17,6 @@ local plugins = {
   "flash",
   "dap",
   "dap-ui",
-  "dap-virtual-text",
 }
 
 for _, name in ipairs(plugins) do
