@@ -148,6 +148,12 @@ vim.env.PATH = vim.fn.expand("~/.local/bin") .. ":" .. vim.env.PATH
 
 -- nvim-lspconfig fournit les configs serveur dans lsp/ ; le client LSP
 -- natif (vim.lsp) les active avec vim.lsp.enable() (Nvim 0.11+).
+local lsp_capabilities = vim.lsp.protocol.make_client_capabilities()
+local ok_cmp, cmp_nvim_lsp = pcall(require, "cmp_nvim_lsp")
+if ok_cmp then
+  lsp_capabilities = cmp_nvim_lsp.default_capabilities(lsp_capabilities)
+end
+
 vim.lsp.config("kotlin-lsp", {
   cmd = { "kotlin-lsp", "--stdio" },
   filetypes = { "kotlin" },
@@ -159,6 +165,7 @@ vim.lsp.config("kotlin-lsp", {
     "pom.xml",
     "build.xml",
   },
+  capabilities = lsp_capabilities,
 })
 
 vim.lsp.enable({ "kotlin-lsp", "angularls", "ts_ls", "jdtls" })
