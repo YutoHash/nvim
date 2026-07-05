@@ -204,6 +204,16 @@ Les adapters doivent être installés manuellement. Le spec inclut une note dans
 - Pas de modification des keymaps générales déjà présentes dans `lua/config/keymaps.lua`.
 - Pas de plugins expérimentaux ou très spécifiques à un langage (ex. JDTLS UI, Angular augmente déjà présent via LSP).
 
+## External tools to install manually
+
+- `ktfmt` — Kotlin formatter
+- `google-java-format` — Java formatter
+- `prettier` — TS/JS/HTML/CSS/YAML/JSON formatter
+- `shfmt` — shell formatter
+- `stylua` — Lua formatter
+- `java-debug` — `com.microsoft.java.debug.plugin-VERSION.jar` in `~/.local/share/nvim/dap-adapters/java-debug/`
+- `kotlin-debug-adapter` — Kotlin DAP adapter
+
 ## Prochaine étape
 
 Écrire le plan d’implémentation avec `writing-plans` puis exécuter les modifications.
