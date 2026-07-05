@@ -5,7 +5,7 @@ end
 
 lualine.setup({
   options = {
-    theme = "catppuccin",
+    theme = "catppuccin-mocha",
     globalstatus = true,
   },
   sections = {
