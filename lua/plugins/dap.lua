@@ -10,13 +10,9 @@ local java_debug_jars = vim.fn.glob(java_debug_dir .. "/com.microsoft.java.debug
 if #java_debug_jars > 0 then
   dap.adapters.java = function(callback)
     callback({
-      type = "server",
-      host = "127.0.0.1",
-      port = 0,
-      executable = {
-        command = "jdtls",
-        args = { "-configuration", vim.fn.expand("~/.cache/jdtls/config"), "-data", vim.fn.expand("~/.cache/jdtls/workspace") },
-      },
+      type = "executable",
+      command = "java",
+      args = { "-jar", java_debug_jars[1] },
     })
   end
 
@@ -60,4 +56,6 @@ vim.keymap.set("n", "<leader>dB", function()
   dap.set_breakpoint(vim.fn.input("Condition: "))
 end, { desc = "DAP conditional breakpoint" })
 vim.keymap.set("n", "<leader>dr", dap.repl.open, { desc = "DAP REPL" })
-vim.keymap.set("n", "<leader>de", "<cmd>DapEval<CR>", { desc = "DAP eval" })
+vim.keymap.set("n", "<leader>de", function()
+  dap.eval(vim.fn.input("Expression: "))
+end, { desc = "DAP eval" })

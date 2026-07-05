@@ -23,6 +23,6 @@ local plugins = {
 for _, name in ipairs(plugins) do
   local ok, err = pcall(require, "plugins." .. name)
   if not ok then
-    vim.notify("Failed to load plugins." .. name .. ": " .. tostring(err), vim.log.levels.ERROR)
+    vim.notify("Failed to load plugin config '" .. name .. "': " .. tostring(err), vim.log.levels.ERROR)
   end
 end

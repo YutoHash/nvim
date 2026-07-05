@@ -192,7 +192,7 @@ local on_attach_keys = function(_, bufnr)
   vim.keymap.set("n", "<leader>cr", vim.lsp.buf.rename, opts("Rename"))
   vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, opts("Rename (compat)"))
   vim.keymap.set("n", "<leader>cA", vim.lsp.buf.code_action, opts("Source Action"))
-  vim.keymap.set("n", "<leader>cl", "<cmd>LspInfo<cr>", opts("Lsp Info"))
+  vim.keymap.set("n", "<leader>cI", "<cmd>LspInfo<cr>", opts("Lsp Info"))
 end
 
 vim.api.nvim_create_autocmd("LspAttach", {

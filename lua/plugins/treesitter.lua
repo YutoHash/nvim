@@ -23,8 +23,14 @@ local parsers = {
   "yaml",
 }
 
--- Keep target parsers up-to-date without blocking startup.
-pcall(ts.update, parsers)
+-- Ensure target parsers are installed synchronously so they are available
+-- without relying on a background task.
+local install_ok, install = pcall(require, "nvim-treesitter.install")
+if install_ok then
+  pcall(function()
+    install.install(parsers):await()
+  end)
+end
 
 -- Enable Treesitter highlighting and indentation for every filetype.
 -- The nvim-treesitter plugin registers the necessary filetype->parser mappings
@@ -33,8 +39,7 @@ pcall(ts.update, parsers)
 --
 -- Make sure the default filetype/indent autocommands are registered before this
 -- one, so the Treesitter indentexpr is not overwritten by a filetype indent
--- script.
-vim.cmd("filetype indent on")
+-- script. (filetype indent on is already set in init.lua.)
 
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "*",
