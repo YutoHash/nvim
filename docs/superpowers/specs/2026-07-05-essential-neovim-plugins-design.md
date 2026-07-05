@@ -50,6 +50,10 @@ On ajoute les plugins qui apportent le plus de valeur avec une complexité maît
 | `folke/trouble.nvim` | Liste centralisée des diagnostics, références, quickfix |
 | `folke/todo-comments.nvim` | Mise en évidence et navigation des TODO / FIXME / NOTE |
 | `folke/flash.nvim` | Recherche et navigation par caractères / mots améliorée |
+| `mfussenegger/nvim-dap` | Client DAP (Debug Adapter Protocol) pour le debugging |
+| `rcarriga/nvim-dap-ui` | Interface graphique pour nvim-dap |
+| `nvim-neotest/nvim-nio` | Dépendance de nvim-dap-ui |
+| `theHamsta/nvim-dap-virtual-text` | Affichage des valeurs de variables en ligne pendant le debug |
 
 ## Organisation des fichiers
 
@@ -73,7 +77,10 @@ On ajoute les plugins qui apportent le plus de valeur avec une complexité maît
 │       ├── conform.lua
 │       ├── trouble.lua
 │       ├── todo-comments.lua
-│       └── flash.lua
+│       ├── flash.lua
+│       ├── dap.lua
+│       ├── dap-ui.lua
+│       └── dap-virtual-text.lua
 ├── pack/plugins/start/           # plugins installés par git
 │   ├── which-key.nvim/
 │   ├── telescope.nvim/
@@ -116,8 +123,11 @@ Les plugins suivants ont besoin d’outils installés sur le système :
   - Lua : `stylua`
 - **Gitsigns** : `git`
 - **LSP** : déjà configurés (`kotlin-lsp`, `angularls`, `ts_ls`, `jdtls`).
+- **DAP (Java/Kotlin)** :
+  - `java-debug` (com.microsoft.java.debug.plugin) pour JDTLS
+  - `kotlin-debug-adapter` pour Kotlin
 
-Le design ne fournit pas d’installateur pour ces outils (ils dépendent du système et des projets) ; la configuration Conform utilisera `vim.fn.executable()` pour éviter les erreurs quand un formatter est absent.
+Le design ne fournit pas d’installateur pour ces outils (ils dépendent du système et des projets) ; la configuration Conform utilisera `vim.fn.executable()` pour éviter les erreurs quand un formatter est absent. La configuration DAP utilisera des chemins configurables pointant par défaut vers `~/.local/share/nvim/dap-adapters/`.
 
 ## Keymaps et interactions prévues
 
@@ -138,6 +148,35 @@ Le design ne fournit pas d’installateur pour ces outils (ils dépendent du sys
 - **Trouble** : `<leader>xx` (diagnostics), `<leader>xX` (buffer diagnostics), `<leader>cs` (symbols), `<leader>cl` (LSP references).
 - **TODO comments** : `<leader>st` (chercher les TODO), `<leader>sT` (tous les types).
 - **Flash** : `s` + caractères pour sauter n’importe où.
+- **DAP (debug)** :
+  - `<F5>` : démarrer / continuer
+  - `<F10>` : step over
+  - `<F11>` : step into
+  - `<F12>` : step out
+  - `<leader>db` : toggle breakpoint
+  - `<leader>dB` : breakpoint conditionnel
+  - `<leader>dr` : ouvrir REPL
+  - `<leader>du` : toggle DAP UI
+  - `<leader>de` : évaluer l’expression sous le curseur
+
+## DAP — Java / Kotlin
+
+La configuration DAP (`lua/plugins/dap.lua`) fournit :
+
+1. **Adapter Java** via `jdtls` et le bundle `java-debug` :
+   - Utilise `jdtls` comme serveur LSP et source de lancement DAP.
+   - Charge le jar `com.microsoft.java.debug.plugin-VERSION.jar` depuis `~/.local/share/nvim/dap-adapters/java-debug/`.
+   - Mapping `<F5>` lance la classe principale courante ou demande laquelle exécuter.
+
+2. **Adapter Kotlin** via `kotlin-debug-adapter` :
+   - Utilise le serveur `kotlin-debug-adapter` installé sur le système.
+   - Configuration par défaut attachée au projet courant (root markers identiques à ceux de `kotlin-lsp`).
+
+3. **UI DAP** :
+   - `nvim-dap-ui` s’ouvre automatiquement au démarrage d’une session et se ferme à la fin.
+   - `nvim-dap-virtual-text` affiche les valeurs des variables à côté des lignes courantes.
+
+Les adapters doivent être installés manuellement. Le spec inclut une note dans le README/script indiquant les commandes d’installation typiques.
 
 ## Error handling
 
@@ -156,6 +195,7 @@ Le design ne fournit pas d’installateur pour ces outils (ils dépendent du sys
    - les indicateurs Git dans la gouttière.
 4. Exécuter `:TSInstallInfo` pour confirmer les parsers installés.
 5. Tester `<leader>xx` (Trouble) et `<leader>st` (TODO comments).
+6. Ouvrir un projet Java ou Kotlin, placer un breakpoint avec `<leader>db`, puis lancer `<F5>` pour vérifier que DAP démarre.
 
 ## Scope exclu
 
