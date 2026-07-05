@@ -154,6 +154,10 @@ if ok_cmp then
   lsp_capabilities = cmp_nvim_lsp.default_capabilities(lsp_capabilities)
 end
 
+vim.lsp.config("*", {
+  capabilities = lsp_capabilities,
+})
+
 vim.lsp.config("kotlin-lsp", {
   cmd = { "kotlin-lsp", "--stdio" },
   filetypes = { "kotlin" },
@@ -165,7 +169,6 @@ vim.lsp.config("kotlin-lsp", {
     "pom.xml",
     "build.xml",
   },
-  capabilities = lsp_capabilities,
 })
 
 vim.lsp.enable({ "kotlin-lsp", "angularls", "ts_ls", "jdtls" })
