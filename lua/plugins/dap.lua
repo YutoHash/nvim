@@ -3,16 +3,24 @@ if not ok then
   return
 end
 
--- Java adapter via jdtls + java-debug bundle
+-- Java adapter via jdtls with the java-debug bundle.
+-- Requires jdtls and the java-debug plugin jar to be installed manually.
 local java_debug_dir = vim.fn.expand("~/.local/share/nvim/dap-adapters/java-debug")
 local java_debug_jars = vim.fn.glob(java_debug_dir .. "/com.microsoft.java.debug.plugin-*.jar", true, true)
 
 if #java_debug_jars > 0 then
   dap.adapters.java = function(callback)
     callback({
-      type = "executable",
-      command = "java",
-      args = { "-jar", java_debug_jars[1] },
+      type = "server",
+      host = "127.0.0.1",
+      port = 0,
+      executable = {
+        command = "jdtls",
+        args = {
+          "-configuration", vim.fn.expand("~/.cache/jdtls/config"),
+          "-data", vim.fn.expand("~/.cache/jdtls/workspace"),
+        },
+      },
     })
   end
 

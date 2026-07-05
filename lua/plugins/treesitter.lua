@@ -28,7 +28,7 @@ local parsers = {
 local install_ok, install = pcall(require, "nvim-treesitter.install")
 if install_ok then
   pcall(function()
-    install.install(parsers):await()
+    install.install(parsers):wait()
   end)
 end
 
