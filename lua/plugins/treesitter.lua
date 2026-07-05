@@ -3,9 +3,7 @@ if not ok then
   return
 end
 
-ts.setup({
-  install_dir = vim.fn.stdpath("data") .. "/site",
-})
+pcall(ts.setup)
 
 local parsers = {
   "bash",
@@ -25,45 +23,27 @@ local parsers = {
   "yaml",
 }
 
--- Install target parsers if they are not already present.
-pcall(function()
-  ts.install(parsers)
-end)
+-- Keep target parsers up-to-date without blocking startup.
+pcall(ts.update, parsers)
 
--- Map parser names to Neovim filetypes for highlight/indent autocommands.
-local filetype_map = {
-  bash = "bash",
-  css = "css",
-  html = "html",
-  java = "java",
-  javascript = "javascript",
-  json = "json",
-  kotlin = "kotlin",
-  lua = "lua",
-  markdown = "markdown",
-  query = "query",
-  tsx = "tsx",
-  typescript = "typescript",
-  vim = "vim",
-  vimdoc = "help",
-  yaml = "yaml",
-}
+-- Enable Treesitter highlighting and indentation for every filetype.
+-- The nvim-treesitter plugin registers the necessary filetype->parser mappings
+-- (e.g. typescriptreact -> tsx, sh -> bash), so a wildcard FileType autocommand
+-- is sufficient.
+--
+-- Make sure the default filetype/indent autocommands are registered before this
+-- one, so the Treesitter indentexpr is not overwritten by a filetype indent
+-- script.
+vim.cmd("filetype indent on")
 
-local filetypes = {}
-for _, lang in ipairs(parsers) do
-  local ft = filetype_map[lang]
-  if ft then
-    table.insert(filetypes, ft)
-  end
-end
-
--- Enable Treesitter highlighting and indentation for the target filetypes.
 vim.api.nvim_create_autocmd("FileType", {
-  pattern = filetypes,
+  pattern = "*",
   callback = function(args)
-    pcall(vim.treesitter.start, args.buf)
-    pcall(function()
-      vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
-    end)
+    local started = pcall(vim.treesitter.start, args.buf)
+    if started then
+      pcall(function()
+        vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+      end)
+    end
   end,
 })
