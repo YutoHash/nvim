@@ -16,22 +16,3 @@ vim.opt.scrolloff = 8
 vim.opt.signcolumn = "yes"
 vim.opt.updatetime = 50
 vim.g.mapleader = " "
-
--- Barre de buffers en haut affichant le nom de chaque fichier ------------
-vim.opt.showtabline = 2
-
-function _G.bufferline()
-  local s = ""
-  local current = vim.fn.bufnr("%")
-  for i = 1, vim.fn.bufnr("$") do
-    if vim.fn.buflisted(i) == 1 then
-      local name = vim.fn.bufname(i) ~= "" and vim.fn.fnamemodify(vim.fn.bufname(i), ":t") or "[No Name]"
-      local modified = vim.fn.getbufvar(i, "&mod") == 1 and " ●" or ""
-      local hl = i == current and "%#TabLineSel#" or "%#TabLine#"
-      s = s .. hl .. " " .. i .. ":" .. name .. modified .. " "
-    end
-  end
-  return s
-end
-
-vim.opt.tabline = "%!v:lua.bufferline()"
