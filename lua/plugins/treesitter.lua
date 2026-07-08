@@ -8,6 +8,9 @@ pcall(ts.setup)
 local parsers = {
   "bash",
   "css",
+  "dockerfile",
+  "graphql",
+  "hcl",
   "html",
   "java",
   "javascript",
@@ -15,11 +18,14 @@ local parsers = {
   "kotlin",
   "lua",
   "markdown",
+  "markdown_inline",
   "query",
+  "terraform",
   "tsx",
   "typescript",
   "vim",
   "vimdoc",
+  "xml",
   "yaml",
 }
 

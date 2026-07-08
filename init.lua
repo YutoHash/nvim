@@ -7,28 +7,18 @@ require("config.options")
 require("config.keymaps")
 require("plugins")
 
--- Which-Key : affiche les raccourcis après une touche de leader ------------
-local ok_wk, wk = pcall(require, "which-key")
+-- Which-Key : groupes de raccourcis ---------------------------------------
+local ok_wk = pcall(require, "which-key")
 if ok_wk then
-  wk.setup({
-    preset = "modern",
-    delay = 500,
-    plugins = {
-      marks = true,
-      registers = true,
-      spelling = { enabled = false },
-    },
-    win = {
-      border = "rounded",
-      padding = { 1, 2 },
-    },
-  })
-
-  wk.add({
+  require("which-key").add({
     { "<leader>b", group = "Buffers" },
     { "<leader>c", group = "Code / LSP" },
+    { "<leader>d", group = "Debug" },
     { "<leader>f", group = "Find / Files" },
     { "<leader>g", group = "Git" },
+    { "<leader>h", group = "Harpoon" },
+    { "<leader>l", group = "LSP / Saga" },
+    { "<leader>o", group = "Oil / Tree" },
     { "<leader>s", group = "Search" },
     { "<leader>u", group = "UI / Toggles" },
     { "<leader>x", group = "Diagnostics / Quickfix" },
@@ -38,43 +28,15 @@ if ok_wk then
   })
 end
 
--- Coloration syntaxique -----------------------------------------------
--- Java, TypeScript/HTML/CSS (Angular), YAML, Dockerfile sont déjà gérés
--- nativement par Neovim (syntax on suffit). kotlin-vim comble le seul trou.
+-- Coloration syntaxique ----------------------------------------------------
+-- Les plugins kotlin-vim, vim-terraform, Dockerfile.vim et ansible-vim
+-- complètent Treesitter pour les fichiers du stack cible.
 vim.cmd("syntax on")
 vim.cmd("filetype plugin indent on")
 
--- Fuzzyfinder : Telescope -----------------------------------------------
-local ok_telescope, telescope = pcall(require, "telescope")
+-- Fuzzyfinder : Telescope --------------------------------------------------
+local ok_telescope, builtin = pcall(require, "telescope.builtin")
 if ok_telescope then
-  telescope.setup({
-    defaults = {
-      prompt_prefix = "   ",
-      selection_caret = "❯ ",
-      path_display = { "truncate" },
-      dynamic_preview_title = true,
-      sorting_strategy = "ascending",
-      layout_config = {
-        horizontal = { prompt_position = "top", preview_width = 0.55 },
-      },
-    },
-    pickers = {
-      find_files = {
-        hidden = true,
-        find_command = vim.fn.executable("fd") == 1
-            and { "fd", "--type", "f", "--hidden", "--strip-cwd-prefix", "--exclude", ".git" }
-          or nil,
-      },
-      live_grep = {
-        additional_args = function()
-          return { "--hidden", "--glob", "!.git/**" }
-        end,
-      },
-    },
-  })
-
-  local builtin = require("telescope.builtin")
-
   -- Find / files
   vim.keymap.set("n", "<leader><space>", builtin.find_files, { desc = "Find files" })
   vim.keymap.set("n", "<leader>ff", builtin.find_files, { desc = "Find files" })
@@ -122,56 +84,18 @@ if ok_telescope then
   vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "Buffers" })
 end
 
--- Tree ------------------------------------------------------------------
-local ok_tree, nvimtree = pcall(require, "nvim-tree")
+-- Tree ----------------------------------------------------------------------
+local ok_tree = pcall(require, "nvim-tree")
 if ok_tree then
-  local api = require("nvim-tree.api")
-
-  local function tree_on_attach(bufnr)
-    local function opts(desc)
-      return { desc = "nvim-tree: " .. desc, buffer = bufnr, noremap = true, silent = true, nowait = true }
-    end
-
-    api.config.mappings.default_on_attach(bufnr)
-
-    vim.keymap.set("n", "l", api.node.open.edit, opts("Open"))
-    vim.keymap.set("n", "h", api.node.navigate.parent_close, opts("Close Directory"))
-  end
-
-  nvimtree.setup({ on_attach = tree_on_attach })
   vim.keymap.set("n", "<leader>e", "<cmd>NvimTreeToggle<CR>", { desc = "Toggle tree" })
 end
 
--- LSP ---------------------------------------------------------------------
+-- LSP -----------------------------------------------------------------------
 -- Rend ~/.local/bin disponible pour les serveurs LSP installés manuellement.
 vim.env.PATH = vim.fn.expand("~/.local/bin") .. ":" .. vim.env.PATH
 
--- nvim-lspconfig fournit les configs serveur dans lsp/ ; le client LSP
--- natif (vim.lsp) les active avec vim.lsp.enable() (Nvim 0.11+).
-local lsp_capabilities = vim.lsp.protocol.make_client_capabilities()
-local ok_cmp, cmp_nvim_lsp = pcall(require, "cmp_nvim_lsp")
-if ok_cmp then
-  lsp_capabilities = cmp_nvim_lsp.default_capabilities(lsp_capabilities)
-end
-
-vim.lsp.config("*", {
-  capabilities = lsp_capabilities,
-})
-
-vim.lsp.config("kotlin-lsp", {
-  cmd = { "kotlin-lsp", "--stdio" },
-  filetypes = { "kotlin" },
-  root_markers = {
-    "settings.gradle",
-    "settings.gradle.kts",
-    "build.gradle",
-    "build.gradle.kts",
-    "pom.xml",
-    "build.xml",
-  },
-})
-
-vim.lsp.enable({ "kotlin-lsp", "angularls", "ts_ls", "jdtls" })
+-- Toute la configuration LSP (y compris kotlin-lsp) est centralisée dans
+-- lua/plugins/lsp.lua. Seuls les raccourcis LSP globaux sont définis ici.
 
 local on_attach_keys = function(_, bufnr)
   local function opts(desc)
