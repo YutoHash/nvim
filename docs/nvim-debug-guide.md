@@ -87,6 +87,10 @@ Puis dans Neovim :
 1. `<F5>`
 2. Choisis `Attach Kotlin JDWP (port 5005)`.
 
+Le champ `projectRoot` est resolu automatiquement a partir de la racine du
+projet detectee par le module LSP (ou du repertoire courant si le LSP n'est pas
+encore pret).
+
 ## Lancer un jar en ecoute JDWP et attacher automatiquement
 
 Ce mode est l'equivalent de "Run > Debug" dans IntelliJ : tu demarres une
@@ -187,6 +191,13 @@ Verifie le wrapper :
 which kotlin-debug-adapter
 cat ~/.local/bin/kotlin-debug-adapter
 ```
+
+### "Sent attach to debug adapter without the required argument 'projectRoot'"
+
+Cette erreur signifie que `projectRoot` n'etait pas resolu. La configuration
+actuelle passe `projectRoot` sous forme de fonction qui retourne la racine du
+projet detectee. Si l'erreur persiste, verifie que le LSP a bien determine une
+racine (`:LspInfo`) ou ouvre le fichier a la racine du projet.
 
 ### "jdtls not found"
 

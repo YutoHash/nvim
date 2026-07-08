@@ -24,7 +24,7 @@ gitsigns.setup({
     map({ "n", "v" }, "<leader>ghs", ":Gitsigns stage_hunk<CR>", "Stage hunk")
     map({ "n", "v" }, "<leader>ghr", ":Gitsigns reset_hunk<CR>", "Reset hunk")
     map("n", "<leader>ghp", gs.preview_hunk, "Preview hunk")
-    map("n", "<leader>ghb", function()
+    map("n", "<leader>gb", function()
       gs.blame_line({ full = true })
     end, "Blame line")
   end,

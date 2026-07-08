@@ -15,9 +15,8 @@ saga.setup({
   },
 })
 
--- Raccourcis LSP enrichis (optionnels, en complément des raccourcis natifs).
+-- Raccourcis LSP enrichis uniques a Lspsaga (les actions standard code_action
+-- et rename sont deja sous <leader>ca et <leader>cr dans init.lua).
 vim.keymap.set("n", "<leader>lh", "<cmd>Lspsaga hover_doc<cr>", { desc = "Hover (Lspsaga)" })
-vim.keymap.set("n", "<leader>lA", "<cmd>Lspsaga code_action<cr>", { desc = "Code Action (Lspsaga)" })
-vim.keymap.set("n", "<leader>lr", "<cmd>Lspsaga rename<cr>", { desc = "Rename (Lspsaga)" })
 vim.keymap.set("n", "<leader>lp", "<cmd>Lspsaga peek_definition<cr>", { desc = "Peek definition" })
 vim.keymap.set("n", "<leader>lo", "<cmd>Lspsaga outline<cr>", { desc = "Outline" })

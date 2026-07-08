@@ -47,6 +47,16 @@ PLUGINS=(
   # ---------------------------------------------------------------------------
   "nvim-telescope/telescope.nvim"        # Fuzzy finder general (<leader>f, <leader>s, <leader>g)
   "nvim-telescope/telescope-fzf-native.nvim"  # Backend fzf natif (plus rapide) pour telescope
+  "nvim-telescope/telescope-ui-select.nvim"   # Remplace vim.ui.select par Telescope
+
+  # ---------------------------------------------------------------------------
+  # UI / UX supplementaires
+  # ---------------------------------------------------------------------------
+  "stevearc/dressing.nvim"             # UI pour vim.ui.select / vim.ui.input
+  "akinsho/bufferline.nvim"            # Onglets de buffers style LazyVim
+  "folke/lazydev.nvim"                 # Configuration Lua LSP optimisee
+  "Bilal2453/luvit-meta"               # Metadata luvit pour lazydev
+  "windwp/nvim-ts-autotag"             # Auto-fermeture/renommage de balises HTML/XML
 
   # ---------------------------------------------------------------------------
   # Completion / snippets
@@ -61,6 +71,7 @@ PLUGINS=(
   # LSP (Language Server Protocol)
   # ---------------------------------------------------------------------------
   "neovim/nvim-lspconfig"            # Configurations officielles pour de nombreux serveurs LSP
+  "mfussenegger/nvim-jdtls"          # Wrapper standard pour jdtls (Java)
   "j-hui/fidget.nvim"                # Notifications visuelles de progression LSP (demarrage, indexation)
   "nvimdev/lspsaga.nvim"             # UI enrichie LSP : hover_doc, peek_definition, outline, rename...
 
@@ -97,6 +108,45 @@ PLUGINS=(
   "rcarriga/nvim-dap-ui"             # Interface graphique pour nvim-dap
   "nvim-neotest/nvim-nio"            # Bibliotheque async necessaire a nvim-dap-ui
   "theHamsta/nvim-dap-virtual-text"  # Affichage des valeurs de variables en debug
+
+  # ---------------------------------------------------------------------------
+  # UI / UX avancee
+  # ---------------------------------------------------------------------------
+  "folke/noice.nvim"                 # UI flottante pour cmdline, messages et popupmenu
+  "folke/nui.nvim"                   # Bibliotheque UI pour noice et autres plugins
+  "rcarriga/nvim-notify"             # Systeme de notifications pour noice
+  "echasnovski/mini.nvim"            # Collection de modules legers (ai, bufremove, indentscope...)
+
+  # ---------------------------------------------------------------------------
+  # Navigation / edition avancee
+  # ---------------------------------------------------------------------------
+  "nvim-treesitter/nvim-treesitter-context"     # Affiche le contexte courant en haut du buffer
+  "nvim-treesitter/nvim-treesitter-textobjects" # Objets textuels syntaxiques (fonctions, classes...)
+
+  # ---------------------------------------------------------------------------
+  # Sessions / projets
+  # ---------------------------------------------------------------------------
+  "folke/persistence.nvim"           # Sauvegarde/restauration automatique des sessions
+
+  # ---------------------------------------------------------------------------
+  # Git avance
+  # ---------------------------------------------------------------------------
+  "sindrets/diffview.nvim"           # Diff de fichiers, commits et staging area
+
+  # ---------------------------------------------------------------------------
+  # Linting
+  # ---------------------------------------------------------------------------
+  "mfussenegger/nvim-lint"           # Linters externes en complement du LSP
+
+  # ---------------------------------------------------------------------------
+  # Terminal
+  # ---------------------------------------------------------------------------
+  "akinsho/toggleterm.nvim"          # Terminal flottant/dockable
+
+  # ---------------------------------------------------------------------------
+  # Markdown
+  # ---------------------------------------------------------------------------
+  "MeanderingProgrammer/render-markdown.nvim"  # Rendu ameliore du Markdown
 
   # ---------------------------------------------------------------------------
   # Aide / raccourcis

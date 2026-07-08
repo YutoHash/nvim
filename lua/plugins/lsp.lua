@@ -1,23 +1,16 @@
--- Configuration LSP moderne (Neovim 0.11+).
---
--- On utilise l'API native vim.lsp.config / vim.lsp.enable. L'ancienne API
--- lspconfig.setup() n'est plus necessaire. nvim-lspconfig est tout de meme
--- installe car il fournit les configurations par defaut dans son dossier lsp/.
+-- Configuration LSP standard (Neovim 0.11+).
 --
 -- Principe :
---   1. vim.lsp.config("*", ...) s'applique a TOUS les serveurs.
---   2. vim.lsp.config("nom-du-serveur", ...) surcharge pour un serveur.
---   3. vim.lsp.enable({ ... }) active les serveurs listes.
---
--- Les binaires des serveurs doivent etre dans ~/.local/bin (voir init.lua qui
--- ajoute ce dossier au PATH, et scripts/mason-to-local-bin.sh qui cree les
--- wrappers depuis Mason).
+--   * vim.lsp.config() definit la configuration d'un serveur.
+--   * vim.lsp.enable() active automatiquement les serveurs listes pour leurs
+--     filetypes respectifs.
+--   * kotlin-lsp n'etant pas dans nvim-lspconfig, on le demarre manuellement
+--     dans un autocmd FileType kotlin via vim.lsp.start().
+--   * jdtls est gere par nvim-jdtls (voir lua/plugins/jdtls.lua).
 
 -- ---------------------------------------------------------------------------
 -- Capacites globales
 -- ---------------------------------------------------------------------------
--- Capacites de base du protocole LSP, enrichies par cmp_nvim_lsp si le plugin
--- de completion est installe (completion, snippet, resolve, etc.).
 local capabilities = vim.lsp.protocol.make_client_capabilities()
 local ok_cmp, cmp_nvim_lsp = pcall(require, "cmp_nvim_lsp")
 if ok_cmp then
@@ -29,45 +22,144 @@ vim.lsp.config("*", {
 })
 
 -- ---------------------------------------------------------------------------
--- yamlls : YAML, avec schema Kubernetes pour les fichiers *.k8s.yaml
+-- Cache et detection de la racine du projet
 -- ---------------------------------------------------------------------------
-vim.lsp.config("yamlls", {
-  settings = {
-    yaml = {
-      schemas = {
-        kubernetes = "*.k8s.yaml",
-      },
-      format = { enable = true },
-    },
-  },
-})
+local root_cache = {}
+
+local function parent_dir(path)
+  local parent = vim.fn.fnamemodify(path, ":h")
+  if parent == path then
+    return nil
+  end
+  return parent
+end
+
+local function find_upward(start_dir, names)
+  local dir = start_dir
+  while dir do
+    for _, name in ipairs(names) do
+      local candidate = dir .. "/" .. name
+      if vim.fn.filereadable(candidate) == 1 or vim.fn.isdirectory(candidate) == 1 then
+        return dir, name
+      end
+    end
+    dir = parent_dir(dir)
+  end
+  return nil
+end
+
+local function is_maven_parent(pom_path)
+  if vim.fn.filereadable(pom_path) ~= 1 then
+    return false
+  end
+  local ok, content = pcall(vim.fn.readfile, pom_path)
+  if not ok or not content then
+    return false
+  end
+  local text = table.concat(content, "\n")
+  return text:match("<%s*modules%s*>") ~= nil
+end
+
+-- Detecte la racine du projet pour Maven/Gradle mono ou multi-module.
+local function find_project_root(file_path)
+  if not file_path or file_path == "" then
+    file_path = vim.fn.getcwd()
+  end
+
+  local start_dir = vim.fn.fnamemodify(file_path, ":p:h")
+
+  -- Gradle multi-module
+  local settings_dir = find_upward(start_dir, { "settings.gradle", "settings.gradle.kts" })
+  if settings_dir then
+    return settings_dir
+  end
+
+  -- Gradle mono-module
+  local gradlew_dir = find_upward(start_dir, { "gradlew" })
+  if gradlew_dir then
+    return gradlew_dir
+  end
+
+  local gradle_build_dir = find_upward(start_dir, { "build.gradle", "build.gradle.kts" })
+  if gradle_build_dir then
+    local git_dir = find_upward(start_dir, { ".git" })
+    if git_dir and git_dir == gradle_build_dir then
+      return git_dir
+    end
+    return gradle_build_dir
+  end
+
+  -- Maven : remonter jusqu'au pom.xml parent multi-module.
+  local dir = start_dir
+  local nearest_pom_dir = nil
+  while dir do
+    local pom = dir .. "/pom.xml"
+    if vim.fn.filereadable(pom) == 1 then
+      nearest_pom_dir = dir
+      if is_maven_parent(pom) then
+        return dir
+      end
+    end
+    dir = parent_dir(dir)
+  end
+
+  -- Maven mono-module
+  if nearest_pom_dir then
+    return nearest_pom_dir
+  end
+
+  -- Fallback Git
+  local git_dir = find_upward(start_dir, { ".git" })
+  if git_dir then
+    return git_dir
+  end
+
+  return start_dir
+end
+
+local function cached_root(file_path)
+  if not file_path then
+    file_path = vim.fn.expand("%:p")
+  end
+  if file_path == "" then
+    file_path = vim.fn.getcwd()
+  end
+  local abs_path = vim.fn.fnamemodify(file_path, ":p")
+
+  if root_cache[abs_path] then
+    return root_cache[abs_path]
+  end
+
+  local root = find_project_root(abs_path)
+  root_cache[abs_path] = root
+  return root
+end
+
+-- Expose pour les autres modules.
+_G.lsp_find_project_root = find_project_root
+_G.lsp_cached_root = cached_root
+
+local function invalidate_root_cache(path)
+  if not path then
+    root_cache = {}
+    return
+  end
+
+  local abs_path = vim.fn.fnamemodify(path, ":p")
+  root_cache[abs_path] = nil
+
+  local dir = vim.fn.fnamemodify(abs_path, ":h")
+  for key, _ in pairs(root_cache) do
+    if key:sub(1, #dir) == dir then
+      root_cache[key] = nil
+    end
+  end
+end
 
 -- ---------------------------------------------------------------------------
--- lua_ls : Lua (utilise pour configurer Neovim lui-meme)
+-- Detection du JDK
 -- ---------------------------------------------------------------------------
-vim.lsp.config("lua_ls", {
-  settings = {
-    Lua = {
-      diagnostics = { globals = { "vim" } },
-      workspace = {
-        library = vim.api.nvim_get_runtime_file("", true),
-        checkThirdParty = false,
-      },
-      telemetry = { enable = false },
-    },
-  },
-})
-
--- ---------------------------------------------------------------------------
--- kotlin-lsp : serveur officiel JetBrains pour Kotlin
--- ---------------------------------------------------------------------------
--- Ce serveur n'est PAS dans nvim-lspconfig, donc on le configure a la main.
--- Il est base sur IntelliJ IDEA : il importe le projet Gradle/Maven et peut
--- mettre du temps a demarrer (notifications visibles via fidget.nvim).
-
--- Detection du JDK : utilise JAVA_HOME, sinon /usr/libexec/java_home (macOS).
--- Le JDK est necessaire pour resoudre les symboles du JDK et de la stdlib.
-local function kotlin_lsp_jdk()
+local function detect_jdk()
   if vim.env.JAVA_HOME and vim.fn.isdirectory(vim.env.JAVA_HOME) == 1 then
     return vim.env.JAVA_HOME
   end
@@ -81,34 +173,74 @@ local function kotlin_lsp_jdk()
   return nil
 end
 
-local jdk_home = kotlin_lsp_jdk()
+local jdk_home = detect_jdk()
 
+-- ---------------------------------------------------------------------------
+-- Configurations des serveurs standards
+-- ---------------------------------------------------------------------------
+-- lua_ls est configure par lazydev.nvim (voir lua/plugins/lazydev.lua).
+-- On ne definit ici que les options complementaires non gerees par lazydev.
+vim.lsp.config("lua_ls", {
+  settings = {
+    Lua = {
+      diagnostics = { globals = { "vim" } },
+      telemetry = { enable = false },
+    },
+  },
+})
+
+vim.lsp.config("ts_ls", {})
+
+vim.lsp.config("yamlls", {
+  settings = {
+    yaml = {
+      schemas = {
+        kubernetes = "*.k8s.yaml",
+      },
+      format = { enable = true },
+    },
+  },
+})
+
+vim.lsp.config("terraformls", {})
+vim.lsp.config("bashls", {})
+vim.lsp.config("dockerls", {})
+vim.lsp.config("ansiblels", {})
+
+-- ---------------------------------------------------------------------------
+-- Configuration de kotlin-lsp
+-- ---------------------------------------------------------------------------
+-- kotlin-lsp (officiel JetBrains) n'est pas dans nvim-lspconfig. On definit
+-- sa config via vim.lsp.config() et on le demarre manuellement dans l'autocmd
+-- FileType kotlin ci-dessous.
 vim.lsp.config("kotlin-lsp", {
   cmd = { "kotlin-lsp", "--stdio" },
   filetypes = { "kotlin" },
-  -- Ordre de priorite pour trouver la racine du projet. L'objectif est de
-  -- choisir la racine d'un projet multi-module (settings.gradle) plutot que
-  -- celle d'un sous-module (build.gradle).
-  root_markers = {
-    "workspace.json",          -- Export explicite du workspace JetBrains
-    "settings.gradle",         -- Gradle multi-module
-    "settings.gradle.kts",     -- Gradle multi-module (KTS)
-    "gradlew",                 -- Racine Gradle (meme sans settings.gradle)
-    ".git",                    -- Racine du repo Git
-    "build.gradle",            -- Gradle mono-module
-    "build.gradle.kts",        -- Gradle mono-module (KTS)
-    "pom.xml",                 -- Maven
-  },
+  root_dir = function(bufnr)
+    -- Defensif : bufnr peut etre 0 (buffer courant) ou nil dans certains
+    -- contextes ; nvim_buf_get_name(0) renvoie le nom du buffer courant.
+    bufnr = bufnr or 0
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    if not name or name == "" then
+      name = vim.api.nvim_buf_get_name(0)
+    end
+    local root = cached_root(name)
+    if not root or root == "" then
+      root = vim.fn.getcwd()
+    end
+    -- Log temporaire pour diagnostic ; supprimer une fois stable.
+    local log = vim.fn.stdpath("cache") .. "/kotlin-lsp-root.log"
+    local f = io.open(log, "a")
+    if f then
+      f:write(string.format("[%s] bufnr=%s name=%q root=%q\n", os.date("%Y-%m-%d %H:%M:%S"), tostring(bufnr), name, root))
+      f:close()
+    end
+    return root
+  end,
   settings = {
     intellij = {
-      -- JDK utilise pour la resolution des symboles (JDK standard + stdlib).
-      -- Sans cette option, hover / goto definition sur println, String, Int,
-      -- Thread.sleep, etc. retournent "No information available".
       jdkForSymbolResolution = jdk_home,
-      -- Importeur automatique (gradle / maven / none). vim.NIL = laisser le
-      -- serveur choisir en fonction des fichiers presents.
       buildTool = vim.NIL,
-      -- Memoire JVM allouee au serveur. Augmenter si le projet est tres gros.
       additionalJvmArgs = { "-Xmx4g" },
     },
     ["jetbrains.kotlin"] = {
@@ -126,18 +258,119 @@ vim.lsp.config("kotlin-lsp", {
   },
 })
 
--- ---------------------------------------------------------------------------
--- Activation des serveurs
--- ---------------------------------------------------------------------------
+-- Activation des serveurs standards (hors kotlin-lsp, gere manuellement
+-- ci-dessous pour garantir que root_dir est une string resolue).
 vim.lsp.enable({
-  "angularls",    -- Angular
-  "ts_ls",        -- TypeScript / JavaScript
-  "jdtls",        -- Java
-  "kotlin-lsp",   -- Kotlin (JetBrains)
-  "terraformls",  -- Terraform / HCL
-  "yamlls",       -- YAML
-  "bashls",       -- Bash
-  "dockerls",     -- Dockerfile
-  "ansiblels",    -- Ansible
-  "lua_ls",       -- Lua
+  "lua_ls",
+  "ts_ls",
+  "yamlls",
+  "terraformls",
+  "bashls",
+  "dockerls",
+  "ansiblels",
+})
+
+-- Demarrage manuel de kotlin-lsp. Le root_dir est resolu ici en string
+-- concrete avant d'etre passe a vim.lsp.start(), evitant le hash de
+-- workspace vide observe precedemment.
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "kotlin",
+  callback = function(args)
+    local base = vim.lsp.config["kotlin-lsp"]
+    if not base then
+      return
+    end
+
+    local existing = vim.lsp.get_clients({ bufnr = args.buf, name = "kotlin-lsp" })
+    if #existing > 0 then
+      return
+    end
+
+    local bufnr = args.buf
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    if not name or name == "" then
+      name = vim.api.nvim_buf_get_name(0)
+    end
+
+    local root = cached_root(name)
+    if not root or root == "" then
+      root = vim.fn.getcwd()
+    end
+
+    local cfg = vim.tbl_deep_extend("force", base, {
+      root_dir = root,
+    })
+    vim.lsp.start(cfg, { bufnr = bufnr, reuse_client = true })
+  end,
+})
+
+-- ---------------------------------------------------------------------------
+-- Invalidation du cache et notification LSP
+-- ---------------------------------------------------------------------------
+local build_files = {
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "settings.gradle",
+  "settings.gradle.kts",
+  "gradle.properties",
+}
+
+local debounce_timers = {}
+
+local function notify_lsp_clients(bufnr)
+  bufnr = bufnr or 0
+  local clients = vim.lsp.get_clients({ bufnr = bufnr })
+  if #clients == 0 then
+    local root = cached_root(vim.api.nvim_buf_get_name(bufnr))
+    clients = vim.lsp.get_clients()
+    local filtered = {}
+    for _, client in ipairs(clients) do
+      local croot = client.config.root_dir
+      if croot and root and croot:sub(1, #root) == root then
+        table.insert(filtered, client)
+      end
+    end
+    clients = filtered
+  end
+
+  for _, client in ipairs(clients) do
+    if client.supports_method("workspace/didChangeConfiguration") then
+      client.notify("workspace/didChangeConfiguration", {
+        settings = client.config.settings or {},
+      })
+    end
+  end
+end
+
+vim.api.nvim_create_autocmd({ "BufWritePost" }, {
+  pattern = build_files,
+  callback = function(args)
+    local buf_path = vim.api.nvim_buf_get_name(args.buf)
+    if buf_path == "" then
+      return
+    end
+
+    invalidate_root_cache(buf_path)
+
+    local timer = debounce_timers[args.buf]
+    if timer then
+      timer:stop()
+      timer:close()
+    end
+
+    local uv = vim.uv or vim.loop
+    timer = uv.new_timer()
+    debounce_timers[args.buf] = timer
+    timer:start(500, 0, vim.schedule_wrap(function()
+      debounce_timers[args.buf] = nil
+      notify_lsp_clients(args.buf)
+    end))
+  end,
+})
+
+vim.api.nvim_create_autocmd("DirChanged", {
+  callback = function()
+    invalidate_root_cache(nil)
+  end,
 })

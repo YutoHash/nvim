@@ -7,6 +7,11 @@ local actions = require("telescope.actions")
 
 pcall(telescope.load_extension, "fzf")
 
+-- Charge l'extension ui-select apres le setup.
+vim.schedule(function()
+  pcall(telescope.load_extension, "ui-select")
+end)
+
 telescope.setup({
   defaults = {
     prompt_prefix = "   ",

@@ -12,7 +12,9 @@ un serveur, debugger un probleme ou comprendre ce qui s'affiche a l'ecran.
 ├── lua/config/options.lua       -- Options Vim de base
 ├── lua/config/keymaps.lua       -- Raccourcis generaux (diagnostics, fenetres, git...)
 ├── lua/plugins/init.lua         -- Charge les configurations de plugins
-├── lua/plugins/lsp.lua          -- Configuration des serveurs LSP
+├── lua/plugins/lsp.lua          -- Configuration des serveurs LSP standards
+├── lua/plugins/jdtls.lua        -- Configuration Java via nvim-jdtls
+├── lua/plugins/lazydev.lua      -- Configuration optimisee de lua_ls
 ├── lua/plugins/diagnostics.lua  -- Icones et affichage des diagnostics
 ├── lua/plugins/lualine.lua      -- Barre de statut + indicateur LSP
 ├── lua/plugins/fidget.lua       -- Notifications de progression LSP
@@ -42,13 +44,19 @@ fonctionnalites a Neovim :
 
 1. Quand tu ouvres un fichier, Neovim detecte son `filetype`.
 2. Il consulte la configuration `vim.lsp.config("nom-du-serveur")`.
-3. Il cherche la racine du projet avec `root_markers`.
+3. Il cherche la racine du projet avec `root_dir` (fonction de detection
+   Maven/Gradle/Git).
 4. Il lance le binaire defini dans `cmd`.
 5. Les capacites LSP sont negociees et le serveur commence a analyser.
 
-Pour Kotlin, le serveur est `kotlin-lsp` (officiel JetBrains). Il importe le
-projet Gradle/Maven, ce qui peut prendre du temps. La progression s'affiche
-via **fidget.nvim** en bas a droite.
+Les serveurs standards sont actives via `vim.lsp.enable({ ... })`.
+
+Pour Kotlin, `kotlin-lsp` (officiel JetBrains) n'etant pas dans nvim-lspconfig,
+il est demarre manuellement dans un `autocmd FileType kotlin`. La racine est
+resolue en **string** avant d'etre passee a `vim.lsp.start()`, ce qui evite le
+bug de workspace vide (hash `d41d8cd9...`). Le serveur importe ensuite le
+projet Gradle/Maven ; cette premiere importation peut prendre du temps. La
+progression s'affiche via **fidget.nvim** en bas a droite.
 
 ### Ou sont les binaires ?
 
@@ -69,12 +77,18 @@ Le script `scripts/mason-to-local-bin.sh` cree des wrappers dans
    vim.lsp.config("mon-serveur", {
      cmd = { "mon-serveur", "--stdio" },
      filetypes = { "monlang" },
-     root_markers = { ".git", "fichier-config" },
+     root_dir = function(bufnr)
+       return _G.lsp_cached_root(vim.api.nvim_buf_get_name(bufnr))
+     end,
    })
    ```
 
 3. Ajoute `"mon-serveur"` dans la liste `vim.lsp.enable({ ... })`.
 4. Redemarre Neovim.
+
+Pour un serveur non gere par `vim.lsp.enable`, reprends le meme mecanisme que
+`kotlin-lsp` : resolve `root_dir` en string dans un `autocmd FileType` avant
+d'appeler `vim.lsp.start()`.
 
 ## Diagnostics
 
@@ -162,14 +176,28 @@ symboles du JDK et de la stdlib.
 1. Verifie que `kotlin-lsp` est dans le PATH : `:echo executable('kotlin-lsp')`
 2. Verifie que le wrapper `~/.local/bin/kotlin-lsp` existe et pointe vers la
    bonne version.
-3. Verifie les `root_markers` : ouvre un fichier a la racine du projet et
-   lance `:LspInfo`.
+3. Ouvre un fichier Kotlin et lance `:LspInfo`. Le `root_dir` doit etre une
+   string absolue (pas `function: ...`).
+4. Si tu vois une erreur RocksDB avec un hash `d41d8cd9...`, c'est que
+   `root_dir` etait vide. Tue les processus `kotlin-lsp` et rouvre le fichier.
 
 ### Multi-module non reconnu
 
-Assure-toi d'ouvrir Neovim a la racine du projet ou que `settings.gradle.kts`
-est present. La config cherche dans cet ordre :
-`workspace.json` > `settings.gradle` > `gradlew` > `.git` > `build.gradle`.
+Assure-toi d'ouvrir Neovim a la racine du projet. La detection cherche dans
+l'ordre suivant :
+
+1. `settings.gradle` / `settings.gradle.kts` (Gradle multi-module)
+2. `gradlew` (Gradle mono-module)
+3. `build.gradle` / `build.gradle.kts`
+4. `pom.xml` parent multi-module (remonte jusqu'au premier `pom.xml` contenant
+   `<modules>`)
+5. `pom.xml` le plus proche (Maven mono-module)
+6. `.git`
+7. repertoire du fichier ouvert
+
+La racine est mise en cache par buffer. Elle est invalidee quand tu modifies un
+fichier de build (`pom.xml`, `build.gradle`, etc.) ou quand tu changes de
+dossier (`DirChanged`).
 
 ### Lualine affiche un warning au demarrage
 

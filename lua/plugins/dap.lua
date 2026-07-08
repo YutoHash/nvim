@@ -77,20 +77,36 @@ if vim.fn.executable("kotlin-debug-adapter") == 1 then
     args = { "--interpreter=vscode" },
   }
 
+  -- Retourne une racine de projet valide pour Kotlin : celle detectee par
+  -- le module LSP si disponible, sinon le repertoire de travail courant.
+  local function kotlin_project_root()
+    local name = vim.api.nvim_buf_get_name(0)
+    local root
+    if _G.lsp_cached_root and name ~= "" then
+      root = _G.lsp_cached_root(name)
+    end
+    if not root or root == "" then
+      root = vim.fn.getcwd()
+    end
+    return root
+  end
+
   dap.configurations.kotlin = {
     {
       type = "kotlin",
       request = "launch",
       name = "Debug Kotlin (current file)",
-      projectRoot = "${workspaceFolder}",
+      projectRoot = kotlin_project_root,
       mainClass = "${file}",
     },
     {
       type = "kotlin",
       request = "attach",
       name = "Attach Kotlin JDWP (port 5005)",
+      projectRoot = kotlin_project_root,
       hostName = "127.0.0.1",
       port = 5005,
+      timeout = 30000,
     },
   }
 end
@@ -133,71 +149,226 @@ local function wait_for_port(port, callback, timeout_ms)
   end))
 end
 
+-- Retourne le PID ecoutant sur le port TCP local, ou nil si le port est libre.
+-- Utilise `lsof -t` (disponible sur macOS et Linux).
+local function find_pid_on_port(port)
+  local output = vim.fn.system("lsof -t -i :" .. port)
+  if vim.v.shell_error ~= 0 then
+    return nil
+  end
+  local pid = tonumber(vim.trim(output))
+  return pid
+end
+
+-- Demande a l'utilisateur que faire si le port JDWP est deja occupe.
+-- Appelle callback(port) avec le port final (eventuellement modifie).
+local function ensure_port_available(port, callback)
+  local pid = find_pid_on_port(port)
+  if not pid then
+    callback(port)
+    return
+  end
+
+  vim.notify(
+    "Le port " .. port .. " est deja utilise (PID " .. pid .. ")",
+    vim.log.levels.WARN
+  )
+
+  vim.ui.select({
+    "Tuer le processus existant",
+    "Choisir un autre port",
+    "Annuler",
+  }, {
+    prompt = "Port " .. port .. " occupe :",
+  }, function(choice)
+    if choice == "Tuer le processus existant" then
+      vim.fn.system("kill " .. pid)
+      -- Attendre que le processus libere le port (max 1s).
+      vim.wait(1000, function()
+        return find_pid_on_port(port) == nil
+      end, 100)
+      if find_pid_on_port(port) then
+        vim.notify("Impossible de liberer le port " .. port, vim.log.levels.ERROR)
+        return
+      end
+      callback(port)
+    elseif choice == "Choisir un autre port" then
+      local new_port = tonumber(vim.fn.input("Nouveau port JDWP: ", tostring(port + 1))) or (port + 1)
+      ensure_port_available(new_port, callback)
+    else
+      vim.notify("Lancement annule", vim.log.levels.WARN)
+    end
+  end)
+end
+
 -- Lance un jar (ou une classe principale) avec l'agent JDWP en ecoute, puis
 -- s'y attache automatiquement. C'est l'equivalent de "Run > Debug" dans
 -- IntelliJ quand on demarre l'application en mode ecoute.
 local function start_jvm_listener_and_attach()
-  local jar = vim.fn.input("Jar path: ", "", "file")
-  if jar == "" then
-    vim.notify("Aucun jar fourni", vim.log.levels.WARN)
+  -- 1. Récupérer le rootDir (LSP si disponible, sinon CWD)
+  local buf_name = vim.api.nvim_buf_get_name(0)
+  local root_dir = (_G.lsp_cached_root and buf_name ~= "") and _G.lsp_cached_root(buf_name) or nil
+  if not root_dir or root_dir == "" then
+    root_dir = vim.fn.getcwd()
+  end
+  
+  -- Find tous les fichiers .jar dans le rootDir (exclut généralement le cache/les dossiers cachés selon la config)
+  -- On utilise vim.fs.find avec un pattern ou vim.fn.globpath
+  local jar_pattern = root_dir .. "/**/*.jar"
+  local jars = vim.fn.globpath(root_dir, "**/*.jar", true, true)
+
+  if #jars == 0 then
+    vim.notify("Aucun fichier .jar trouvé dans le projet", vim.log.levels.WARN)
     return
   end
 
-  local args = vim.fn.input("Args (optionnel): ")
-  local port = tonumber(vim.fn.input("JDWP port: ", "5005")) or 5005
-  local suspend = vim.fn.input("Suspend at start? (y/n): ", "y"):lower() ~= "n" and "y" or "n"
-
-  local cmd = {
-    "java",
-    "-agentlib:jdwp=transport=dt_socket,server=y,suspend=" .. suspend .. ",address=" .. port,
-    "-jar",
-    jar,
-  }
-  if args ~= "" then
-    for arg in args:gmatch("%S+") do
-      table.insert(cmd, arg)
-    end
+  -- Raccourcir les chemins pour l'affichage (optionnel, plus propre)
+  local jar_options = {}
+  for _, path in ipairs(jars) do
+    table.insert(jar_options, vim.fn.fnamemodify(path, ":."))
   end
 
-  vim.notify("Demarrage de la JVM en ecoute JDWP sur le port " .. port .. "...", vim.log.levels.INFO)
-
-  local job_id = vim.fn.jobstart(cmd, {
-    detach = true,
-    on_exit = function(_, code)
-      vim.notify("JVM terminee (code " .. code .. ")", vim.log.levels.INFO)
+  -- 2. Proposer la liste à l'utilisateur
+  vim.ui.select(jar_options, {
+    prompt = "Choisissez le JAR à lancer :",
+    format_item = function(item)
+      return "📦 " .. item
     end,
-    on_stderr = function(_, data)
-      if data then
-        local msg = table.concat(data, "\n")
-        if msg:match("%S") then
-          vim.notify("[JVM] " .. msg, vim.log.levels.WARN)
-        end
+  }, function(selected_jar)
+    -- Si l'utilisateur a annulé (Echap)
+    if not selected_jar then
+      vim.notify("Sélection annulée", vim.log.levels.WARN)
+      return
+    end
+
+    -- 3. Suite de ton script avec le JAR sélectionné
+    local args = vim.fn.input("Args (optionnel): ")
+    local port = tonumber(vim.fn.input("JDWP port: ", "5005")) or 5005
+    local suspend = vim.fn.input("Suspend at start? (y/n): ", "y"):lower() ~= "n" and "y" or "n"
+
+    ensure_port_available(port, function(final_port)
+      port = final_port
+
+      local cmd = {
+      "java",
+      "-agentlib:jdwp=transport=dt_socket,server=y,suspend=" .. suspend .. ",address=" .. port,
+      "-jar",
+      selected_jar, -- Utilisation du jar choisi
+    }
+    
+    if args ~= "" then
+      for arg in args:gmatch("%S+") do
+        table.insert(cmd, arg)
       end
-    end,
-  })
-
-  if job_id <= 0 then
-    vim.notify("Impossible de demarrer la JVM", vim.log.levels.ERROR)
-    return
-  end
-
-  wait_for_port(port, function(open)
-    if open then
-      local ft = vim.bo.filetype
-      local adapter_type = (ft == "kotlin") and "kotlin" or "java"
-      dap.run({
-        type = adapter_type,
-        request = "attach",
-        name = "Attach to JVM listener (port " .. port .. ")",
-        hostName = "127.0.0.1",
-        port = port,
-      })
-    else
-      vim.notify("Le port " .. port .. " n'est pas ouvert apres 10s", vim.log.levels.ERROR)
     end
-  end, 10000)
-end
 
+    vim.notify("Demarrage de la JVM en ecoute JDWP sur le port " .. port .. "...", vim.log.levels.INFO)
+
+    local job_id = vim.fn.jobstart(cmd, {
+      detach = true,
+      on_exit = function(_, code)
+        vim.notify("JVM terminee (code " .. code .. ")", vim.log.levels.INFO)
+      end,
+      on_stderr = function(_, data)
+        if data then
+          local msg = table.concat(data, "\n")
+          if msg:match("%S") then
+            vim.notify("[JVM] " .. msg, vim.log.levels.WARN)
+          end
+        end
+      end,
+    })
+
+    if job_id <= 0 then
+      vim.notify("Impossible de demarrer la JVM", vim.log.levels.ERROR)
+      return
+    end
+
+    wait_for_port(port, function(open)
+      if open then
+        local ft = vim.bo.filetype
+        local adapter_type = (ft == "kotlin") and "kotlin" or "java"
+        local config = {
+          type = adapter_type,
+          request = "attach",
+          name = "Attach to JVM listener (port " .. port .. ")",
+          hostName = "127.0.0.1",
+          port = port,
+        }
+        if adapter_type == "kotlin" then
+          config.projectRoot = root_dir
+          config.timeout = 30000
+        end
+        dap.run(config)
+      else
+        vim.notify("Le port " .. port .. " n'est pas ouvert apres 10s", vim.log.levels.ERROR)
+      end
+    end, 10000)
+    end)
+  end)
+end
+-- local function start_jvm_listener_and_attach()
+--   local jar = vim.fn.input("Jar path: ", "", "file")
+--   if jar == "" then
+--     vim.notify("Aucun jar fourni", vim.log.levels.WARN)
+--     return
+--   end
+--
+--   local args = vim.fn.input("Args (optionnel): ")
+--   local port = tonumber(vim.fn.input("JDWP port: ", "5005")) or 5005
+--   local suspend = vim.fn.input("Suspend at start? (y/n): ", "y"):lower() ~= "n" and "y" or "n"
+--
+--   local cmd = {
+--     "java",
+--     "-agentlib:jdwp=transport=dt_socket,server=y,suspend=" .. suspend .. ",address=" .. port,
+--     "-jar",
+--     jar,
+--   }
+--   if args ~= "" then
+--     for arg in args:gmatch("%S+") do
+--       table.insert(cmd, arg)
+--     end
+--   end
+--
+--   vim.notify("Demarrage de la JVM en ecoute JDWP sur le port " .. port .. "...", vim.log.levels.INFO)
+--
+--   local job_id = vim.fn.jobstart(cmd, {
+--     detach = true,
+--     on_exit = function(_, code)
+--       vim.notify("JVM terminee (code " .. code .. ")", vim.log.levels.INFO)
+--     end,
+--     on_stderr = function(_, data)
+--       if data then
+--         local msg = table.concat(data, "\n")
+--         if msg:match("%S") then
+--           vim.notify("[JVM] " .. msg, vim.log.levels.WARN)
+--         end
+--       end
+--     end,
+--   })
+--
+--   if job_id <= 0 then
+--     vim.notify("Impossible de demarrer la JVM", vim.log.levels.ERROR)
+--     return
+--   end
+--
+--   wait_for_port(port, function(open)
+--     if open then
+--       local ft = vim.bo.filetype
+--       local adapter_type = (ft == "kotlin") and "kotlin" or "java"
+--       dap.run({
+--         type = adapter_type,
+--         request = "attach",
+--         name = "Attach to JVM listener (port " .. port .. ")",
+--         hostName = "127.0.0.1",
+--         port = port,
+--       })
+--     else
+--       vim.notify("Le port " .. port .. " n'est pas ouvert apres 10s", vim.log.levels.ERROR)
+--     end
+--   end, 10000)
+-- end
+--
 -- ---------------------------------------------------------------------------
 -- Keymaps debug
 -- ---------------------------------------------------------------------------

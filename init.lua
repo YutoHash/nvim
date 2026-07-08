@@ -14,17 +14,21 @@ if ok_wk then
     { "<leader>b", group = "Buffers" },
     { "<leader>c", group = "Code / LSP" },
     { "<leader>d", group = "Debug" },
-    { "<leader>f", group = "Find / Files" },
+    { "<leader>f", group = "File / Find" },
     { "<leader>g", group = "Git" },
     { "<leader>h", group = "Harpoon" },
     { "<leader>l", group = "LSP / Saga" },
     { "<leader>o", group = "Oil / Tree" },
+    { "<leader>q", group = "Quit / Session" },
     { "<leader>s", group = "Search" },
+    { "<leader>t", group = "Terminal / Test" },
     { "<leader>u", group = "UI / Toggles" },
+    { "<leader>w", group = "Windows" },
     { "<leader>x", group = "Diagnostics / Quickfix" },
+    { "<leader>y", group = "Yank" },
     { "g", group = "Goto" },
-    { "[", group = "Précédent" },
-    { "]", group = "Suivant" },
+    { "[", group = "Previous" },
+    { "]", group = "Next" },
   })
 end
 
@@ -74,11 +78,13 @@ if ok_telescope then
   end, { desc = "Buffer diagnostics" })
 
   -- Git
+  vim.keymap.set("n", "<leader>gf", builtin.git_files, { desc = "Git files" })
+  vim.keymap.set("n", "<leader>gF", builtin.git_files, { desc = "Git files" })
   vim.keymap.set("n", "<leader>gc", builtin.git_commits, { desc = "Git commits" })
   vim.keymap.set("n", "<leader>gC", builtin.git_bcommits, { desc = "Git commits (file)" })
   vim.keymap.set("n", "<leader>gs", builtin.git_status, { desc = "Git status" })
   vim.keymap.set("n", "<leader>gS", builtin.git_stash, { desc = "Git stash" })
-  vim.keymap.set("n", "<leader>gb", builtin.git_branches, { desc = "Git branches" })
+  vim.keymap.set("n", "<leader>gB", builtin.git_branches, { desc = "Git branches" })
 
   -- Buffers
   vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "Buffers" })
@@ -114,8 +120,6 @@ local on_attach_keys = function(_, bufnr)
   vim.keymap.set({ "n", "x" }, "<leader>cc", vim.lsp.codelens.run, opts("Run Codelens"))
   vim.keymap.set("n", "<leader>cC", vim.lsp.codelens.refresh, opts("Refresh Codelens"))
   vim.keymap.set("n", "<leader>cr", vim.lsp.buf.rename, opts("Rename"))
-  vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, opts("Rename (compat)"))
-  vim.keymap.set("n", "<leader>cA", vim.lsp.buf.code_action, opts("Source Action"))
   vim.keymap.set("n", "<leader>cI", "<cmd>LspInfo<cr>", opts("Lsp Info"))
 end
 
