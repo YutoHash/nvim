@@ -13,10 +13,24 @@ bufferline.setup({
       local icon = level:match("error") and " " or " "
       return " " .. icon .. count
     end,
-    show_buffer_close_icons = false,
+    show_buffer_close_icons = true,
     show_close_icon = false,
     separator_style = "thin",
-    always_show_bufferline = false,
+    always_show_bufferline = true,
+    sort_by = "insert_after_current",
+    custom_filter = function(buf_number)
+      -- Ignore les buffers non listes et les filetypes speciaux.
+      local ok, bt = pcall(vim.api.nvim_get_option_value, "buftype", { buf = buf_number })
+      if not ok or bt ~= "" then
+        return false
+      end
+      local ok_ft, ft = pcall(vim.api.nvim_get_option_value, "filetype", { buf = buf_number })
+      if not ok_ft then
+        return true
+      end
+      local ignore = { NvimTree = true, oil = true, Trouble = true, qf = true, help = true }
+      return not ignore[ft]
+    end,
     offsets = {
       {
         filetype = "NvimTree",

@@ -263,22 +263,46 @@ vim.lsp.enable({
   "ansiblels",
 })
 
--- kotlin-lsp garde parfois un processus intellij-server orphelin (lock
--- RocksDB non libere). On tue ces processus avant d'en demarrer un nouveau.
-local function kill_orphan_kotlin_lsp()
-  local ok, output = pcall(vim.fn.system, "ps -eo pid,ppid,comm | grep intellij-server")
-  if not ok or vim.v.shell_error ~= 0 or not output then
+-- kotlin-lsp ne supporte qu'une seule instance par workspace. Les processus
+-- intellij-server qui retiennent le lock RocksDB empechent tout nouveau
+-- demarrage. On tue donc tous les processus intellij-server existants avant
+-- d'en lancer un nouveau pour le projet courant, et on attend qu'ils soient
+-- reellement termines.
+local function kill_existing_kotlin_lsp()
+  local function list_pids()
+    local ok, output = pcall(vim.fn.system, "ps -eo pid,comm | grep intellij-server")
+    if not ok or vim.v.shell_error ~= 0 or not output then
+      return {}
+    end
+    local pids = {}
+    for line in output:gmatch("[^\n]+") do
+      local pid_str = line:match("^%s*(%d+)")
+      local pid = tonumber(pid_str)
+      if pid then
+        table.insert(pids, pid)
+      end
+    end
+    return pids
+  end
+
+  local pids = list_pids()
+  if #pids == 0 then
     return
   end
 
-  for line in output:gmatch("[^\n]+") do
-    local pid_str, ppid_str = line:match("^%s*(%d+)%s+(%d+)")
-    local pid = tonumber(pid_str)
-    local ppid = tonumber(ppid_str)
-    if pid and ppid == 1 then
-      -- Processus orphelin : son parent est init.
-      vim.fn.system("kill " .. pid)
+  for _, pid in ipairs(pids) do
+    vim.fn.system("kill -9 " .. pid)
+  end
+
+  -- Attendre que les processus disparaissent (max 2s).
+  local waited = 0
+  while waited < 2000 do
+    pids = list_pids()
+    if #pids == 0 then
+      return
     end
+    vim.wait(100)
+    waited = waited + 100
   end
 end
 
@@ -307,8 +331,6 @@ vim.api.nvim_create_autocmd("FileType", {
       return
     end
 
-    kill_orphan_kotlin_lsp()
-
     local bufnr = args.buf
     local name = vim.api.nvim_buf_get_name(bufnr)
     if not name or name == "" then
@@ -336,14 +358,29 @@ vim.api.nvim_create_autocmd("FileType", {
       f:close()
     end
 
+    -- Reutilise un client kotlin-lsp existant pour le meme workspace sans le
+    -- tuer. Cela evite de redemarrer le serveur a chaque fichier Kotlin ouvert.
+    local existing_clients = vim.lsp.get_clients({ name = "kotlin-lsp" })
+    for _, client in ipairs(existing_clients) do
+      if client.config.root_dir == root and client.initialized then
+        vim.lsp.buf_attach_client(bufnr, client.id)
+        return
+      end
+    end
+
+    -- Aucun client utilisable : nettoie les processus qui retiennent le lock
+    -- RocksDB, puis demarre un nouveau serveur.
+    kill_existing_kotlin_lsp()
+
     local cfg = vim.tbl_deep_extend("force", base, {
       root_dir = root,
     })
-    local client_id = vim.lsp.start(cfg, { bufnr = bufnr, reuse_client = true })
-
-    if client_id then
-      vim.lsp.get_client_by_id(client_id)
-    end
+    vim.lsp.start(cfg, {
+      bufnr = bufnr,
+      reuse_client = function(client, config)
+        return client.name == config.name and client.config.root_dir == config.root_dir
+      end,
+    })
   end,
 })
 

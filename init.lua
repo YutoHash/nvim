@@ -93,7 +93,8 @@ end
 -- Tree ----------------------------------------------------------------------
 local ok_tree = pcall(require, "nvim-tree")
 if ok_tree then
-  vim.keymap.set("n", "<leader>e", "<cmd>NvimTreeToggle<CR>", { desc = "Toggle tree" })
+  -- Ouvre l'explorateur et revele le fichier courant (comme dans LazyVim).
+  vim.keymap.set("n", "<leader>e", "<cmd>NvimTreeFindFileToggle<CR>", { desc = "Toggle tree (reveal file)" })
 end
 
 -- LSP -----------------------------------------------------------------------
@@ -122,6 +123,26 @@ local on_attach_keys = function(_, bufnr)
   vim.keymap.set("n", "<leader>cr", vim.lsp.buf.rename, opts("Rename"))
   vim.keymap.set("n", "<leader>cI", "<cmd>LspInfo<cr>", opts("Lsp Info"))
 end
+
+-- K global robuste : hover LSP si un client est initialise, sinon keywordprg.
+-- Cela evite que K tombe sur man quand le mapping buffer-local LSP n'est pas
+-- encore en place ou quand le LSP met du temps a demarrer.
+vim.keymap.set("n", "K", function()
+  local clients = vim.lsp.get_clients({ bufnr = 0 })
+  local initialized = {}
+  for _, c in ipairs(clients) do
+    if c.initialized then
+      table.insert(initialized, c)
+    end
+  end
+  if #initialized > 0 then
+    vim.lsp.buf.hover()
+  elseif #clients > 0 then
+    vim.notify("LSP en cours d'initialisation...", vim.log.levels.INFO)
+  else
+    vim.cmd("normal! K")
+  end
+end, { desc = "Hover / Keywordprg" })
 
 vim.api.nvim_create_autocmd("LspAttach", {
   callback = function(args) on_attach_keys(nil, args.buf) end,

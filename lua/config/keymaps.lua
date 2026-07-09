@@ -30,25 +30,13 @@ map("i", "<A-k>", "<esc><cmd>m .-2<cr>==gi", { desc = "Déplacer vers le haut" }
 map("v", "<A-j>", ":<C-u>execute \"'<,'>move '>+\" . v:count1<cr>gv=gv", { desc = "Déplacer vers le bas" })
 map("v", "<A-k>", ":<C-u>execute \"'<,'>move '<-\" . (v:count1 + 1)<cr>gv=gv", { desc = "Déplacer vers le haut" })
 
--- Gestion des buffers
-map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Buffer précédent" })
-map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Buffer suivant" })
-map("n", "[b", "<cmd>bprevious<CR>", { desc = "Buffer précédent" })
-map("n", "]b", "<cmd>bnext<CR>", { desc = "Buffer suivant" })
-map("n", "<leader>bb", "<cmd>e #<CR>", { desc = "Autre buffer" })
+-- Gestion des buffers (navigation principale : <S-h>, <S-l>, [b, ]b, <leader>bb
+-- sont configures dans lua/plugins/bufferline.lua).
 map("n", "<leader>,", "<cmd>e #<CR>", { desc = "Autre buffer" })
 map("n", "<leader>`", "<cmd>e #<CR>", { desc = "Autre buffer" })
 map("n", "<leader>bd", "<cmd>bdelete<CR>", { desc = "Fermer le buffer" })
 map("n", "<leader>bD", "<cmd>:bd<CR>", { desc = "Fermer le buffer et la fenêtre" })
-map("n", "<leader>bo", function()
-  local current = vim.fn.bufnr("%")
-  for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
-    if buf.bufnr ~= current then
-      vim.cmd("bdelete " .. buf.bufnr)
-    end
-  end
-end, { desc = "Fermer les autres buffers" })
-map("n", "<leader>bl", "<cmd>buffers<CR>", { desc = "Lister les buffers" })
+map("n", "<leader>bL", "<cmd>buffers<CR>", { desc = "Lister les buffers" })
 
 -- Annuler le surlignage de recherche avec Échap
 map({ "i", "n", "s" }, "<Esc>", function()
