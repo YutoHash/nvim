@@ -179,7 +179,12 @@ symboles du JDK et de la stdlib.
 3. Ouvre un fichier Kotlin et lance `:LspInfo`. Le `root_dir` doit etre une
    string absolue (pas `function: ...`).
 4. Si tu vois une erreur RocksDB avec un hash `d41d8cd9...`, c'est que
-   `root_dir` etait vide. Tue les processus `kotlin-lsp` et rouvre le fichier.
+   `root_dir` etait vide.
+5. Si tu vois `RocksDBException: ... LOCK: Resource temporarily unavailable`,
+   un processus `intellij-server` precedent retient le lock. La configuration
+   tue automatiquement les processus orphelins au demarrage, mais si un autre
+   Neovim est ouvert sur le meme projet, ferme-le ou attends qu'il libere le
+   lock. En dernier recours : `pkill -f intellij-server`.
 
 ### Multi-module non reconnu
 

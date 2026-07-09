@@ -228,13 +228,6 @@ vim.lsp.config("kotlin-lsp", {
     if not root or root == "" then
       root = vim.fn.getcwd()
     end
-    -- Log temporaire pour diagnostic ; supprimer une fois stable.
-    local log = vim.fn.stdpath("cache") .. "/kotlin-lsp-root.log"
-    local f = io.open(log, "a")
-    if f then
-      f:write(string.format("[%s] bufnr=%s name=%q root=%q\n", os.date("%Y-%m-%d %H:%M:%S"), tostring(bufnr), name, root))
-      f:close()
-    end
     return root
   end,
   settings = {
@@ -270,6 +263,34 @@ vim.lsp.enable({
   "ansiblels",
 })
 
+-- kotlin-lsp garde parfois un processus intellij-server orphelin (lock
+-- RocksDB non libere). On tue ces processus avant d'en demarrer un nouveau.
+local function kill_orphan_kotlin_lsp()
+  local ok, output = pcall(vim.fn.system, "ps -eo pid,ppid,comm | grep intellij-server")
+  if not ok or vim.v.shell_error ~= 0 or not output then
+    return
+  end
+
+  for line in output:gmatch("[^\n]+") do
+    local pid_str, ppid_str = line:match("^%s*(%d+)%s+(%d+)")
+    local pid = tonumber(pid_str)
+    local ppid = tonumber(ppid_str)
+    if pid and ppid == 1 then
+      -- Processus orphelin : son parent est init.
+      vim.fn.system("kill " .. pid)
+    end
+  end
+end
+
+-- Arret propre de kotlin-lsp a la fermeture de Neovim.
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  callback = function()
+    for _, client in ipairs(vim.lsp.get_clients({ name = "kotlin-lsp" })) do
+      client:stop(true)
+    end
+  end,
+})
+
 -- Demarrage manuel de kotlin-lsp. Le root_dir est resolu ici en string
 -- concrete avant d'etre passe a vim.lsp.start(), evitant le hash de
 -- workspace vide observe precedemment.
@@ -286,6 +307,8 @@ vim.api.nvim_create_autocmd("FileType", {
       return
     end
 
+    kill_orphan_kotlin_lsp()
+
     local bufnr = args.buf
     local name = vim.api.nvim_buf_get_name(bufnr)
     if not name or name == "" then
@@ -297,10 +320,30 @@ vim.api.nvim_create_autocmd("FileType", {
       root = vim.fn.getcwd()
     end
 
+    -- Log le demarrage pour diagnostic des cas ou le LSP ne s'attache pas.
+    local log_path = vim.fn.stdpath("cache") .. "/kotlin-lsp-start.log"
+    local f = io.open(log_path, "a")
+    if f then
+      f:write(string.format(
+        "[%s] bufnr=%s name=%q root=%q cwd=%q existing=%d\n",
+        os.date("%Y-%m-%d %H:%M:%S"),
+        tostring(bufnr),
+        name,
+        root,
+        vim.fn.getcwd(),
+        #vim.lsp.get_clients({ name = "kotlin-lsp" })
+      ))
+      f:close()
+    end
+
     local cfg = vim.tbl_deep_extend("force", base, {
       root_dir = root,
     })
-    vim.lsp.start(cfg, { bufnr = bufnr, reuse_client = true })
+    local client_id = vim.lsp.start(cfg, { bufnr = bufnr, reuse_client = true })
+
+    if client_id then
+      vim.lsp.get_client_by_id(client_id)
+    end
   end,
 })
 
